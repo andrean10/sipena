@@ -55,11 +55,14 @@ export const useSipenaAdmin = () => {
     const periode = ref<AdminPeriode[]>([]);
     const surat = ref<AdminSurat[]>([]);
 
+    const uiToast = useToast();
     const showToast = (type: ToastState['type'], message: string) => {
         toast.value = { type, message };
-        setTimeout(() => {
-            if (toast.value?.message === message) toast.value = null;
-        }, 3500);
+        uiToast.add({
+            title: message,
+            color: type === 'error' ? 'error' : type === 'success' ? 'success' : 'info',
+            icon: type === 'error' ? 'i-lucide-circle-alert' : 'i-lucide-circle-check',
+        });
     };
 
     const run = async <T>(callback: () => Promise<T>) => {
@@ -165,7 +168,7 @@ export const useSipenaAdmin = () => {
                 hal: payload.hal,
                 tanggal_surat: payload.tanggal_surat,
             };
-            const query = payload.id ? supabase.from('surat').update(body).eq('id', payload.id) : supabase.from('surat').insert(body);
+            const query = payload.id ? supabase.from('surat').update({ hal: payload.hal }).eq('id', payload.id) : supabase.from('surat').insert(body);
             const { error } = await query;
             if (error) return showToast('error', error.message || 'Gagal menyimpan surat.');
             showToast('success', 'Data surat berhasil disimpan.');

@@ -10,7 +10,9 @@
 
         <main>
             <!-- Hero -->
-            <section class="relative overflow-hidden">
+            <section class="relative overflow-hidden bg-gradient-to-br from-navy-50 via-white to-gold-50 dark:from-navy-950 dark:via-neutral-950 dark:to-navy-900">
+                <div class="pointer-events-none absolute -right-24 -top-24 size-96 rounded-full bg-gold-400/20 blur-3xl"></div>
+                <div class="pointer-events-none absolute -bottom-32 -left-24 size-96 rounded-full bg-navy-400/20 blur-3xl"></div>
                 <div class="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary via-secondary to-success"></div>
                 <div class="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1.05fr_0.95fr] lg:py-20">
                     <div>
