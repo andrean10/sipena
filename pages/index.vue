@@ -171,7 +171,7 @@
 
     useHead({ title: 'SIPENA' });
 
-    const { isLoading, toast: sipenaToast, clearToast, validateNip, findPegawaiByNip, fetchRiwayatSurat } = useSipena();
+    const { isLoading, toast: sipenaToast, clearToast, validateNip, findPegawaiByNip, verifyKodeUnik, fetchRiwayatSurat } = useSipena();
     const toaster = useToast();
 
     watch(sipenaToast, (t) => {
@@ -219,6 +219,7 @@
     const touchNip = ref(false);
     const nipChecking = ref(false);
     const keyword = ref('');
+    const tiket = ref('');
     const showPassword = ref(false);
     const verifyError = ref('');
 
@@ -278,10 +279,17 @@
         }
         if (!konseptor.value) return;
 
+        const verifikasi = await verifyKodeUnik(keyword.value.trim());
+        if (!verifikasi.tiket) {
+            verifyError.value = verifikasi.pesan;
+            return;
+        }
+        tiket.value = verifikasi.tiket;
+
         page.value = 1;
-        const result = await fetchRiwayatSurat(konseptor.value.id, keyword.value.trim(), page.value, pageSize);
+        const result = await fetchRiwayatSurat(konseptor.value.id, tiket.value, page.value, pageSize);
         if (!result) {
-            verifyError.value = 'Kata kunci tidak sesuai atau gagal memuat data.';
+            verifyError.value = 'Gagal memuat riwayat, silakan coba lagi.';
             return;
         }
         riwayatList.value = result.data;
@@ -291,11 +299,16 @@
 
     const changePage = async (next: number) => {
         if (!konseptor.value || next < 1 || next > totalPages.value) return;
-        page.value = next;
-        const result = await fetchRiwayatSurat(konseptor.value.id, keyword.value.trim(), next, pageSize);
+        const result = await fetchRiwayatSurat(konseptor.value.id, tiket.value, next, pageSize);
         if (result) {
+            page.value = next;
             riwayatList.value = result.data;
             total.value = result.total;
+        } else {
+            // tiket kedaluwarsa: minta verifikasi ulang
+            keyword.value = '';
+            verifyError.value = 'Sesi verifikasi berakhir, masukkan kata kunci lagi.';
+            step.value = 'verify';
         }
     };
 
@@ -305,6 +318,7 @@
         nip.value = '';
         konseptor.value = null;
         keyword.value = '';
+        tiket.value = '';
         verifyError.value = '';
         touchNip.value = false;
         riwayatList.value = [];

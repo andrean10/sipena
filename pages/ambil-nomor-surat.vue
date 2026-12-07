@@ -234,15 +234,16 @@
         }
 
         // Verifikasi kata kunci ke server dulu. Kalau salah, berhenti di sini.
-        const isValidKeyword = await verifyKodeUnik(internalKeyword.value.trim());
-        if (!isValidKeyword) {
-            verifyError.value = 'Kata kunci tidak sesuai.';
+        // Kalau benar, server memberi tiket sekali pakai yang wajib dibawa saat ambil nomor.
+        const verifikasi = await verifyKodeUnik(internalKeyword.value.trim());
+        if (!verifikasi.tiket) {
+            verifyError.value = verifikasi.pesan;
             return;
         }
 
         if (!form.konseptor || !form.klasifikasi) return;
 
-        const result = await createNomor({ pegawaiId: form.konseptor.id, hal: form.hal, klasifikasi: form.klasifikasi });
+        const result = await createNomor({ pegawaiId: form.konseptor.id, hal: form.hal, klasifikasi: form.klasifikasi, tiket: verifikasi.tiket });
         if (!result) {
             verifyError.value = 'Gagal membuat nomor surat, silakan coba lagi.';
             return;

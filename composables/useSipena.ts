@@ -1,4 +1,5 @@
 // composables/useSipena.ts
+// Semua akses data publik lewat fungsi RPC. Browser tidak membaca/menulis tabel secara langsung.
 import { ref } from 'vue';
 
 export interface Pegawai {
@@ -11,7 +12,6 @@ export interface KlasifikasiSurat {
     id: number;
     kode: string;
     nama: string;
-    deskripsi?: string;
 }
 
 export interface RiwayatSurat {
@@ -28,6 +28,8 @@ interface CreateNomorPayload {
     pegawaiId: number;
     hal: string;
     klasifikasi: KlasifikasiSurat;
+    /** Tiket sekali pakai dari verifyKodeUnik */
+    tiket: string;
 }
 
 interface ToastState {
@@ -53,52 +55,53 @@ export const useSipena = () => {
         toast.value = null;
     };
 
-    // Ambil daftar kode klasifikasi surat (buat search dropdown)
+    // Daftar kode klasifikasi aktif (untuk dropdown pencarian)
     const fetchKlasifikasi = async () => {
-        const { data, error } = await supabase.from('kode_surat').select('id, kode, nama').eq('aktif', true).order('kode', { ascending: true });
+        const { data, error } = await supabase.rpc('daftar_klasifikasi');
 
         if (error) {
             showToast('error', 'Gagal memuat data klasifikasi surat.');
             return;
         }
 
-        klasifikasi.value = data ?? [];
+        klasifikasi.value = (data ?? []) as KlasifikasiSurat[];
     };
 
     // Validasi format NIP di sisi client (18 digit angka)
     const validateNip = (nip: string) => /^\d{18}$/.test(nip);
 
-    // Cari pegawai berdasarkan NIP, dipanggil begitu NIP genap 18 digit
+    // Cari pegawai aktif berdasarkan NIP persis. Server hanya mengembalikan satu baris itu.
     const findPegawaiByNip = async (nip: string): Promise<Pegawai | null> => {
         if (!validateNip(nip)) return null;
 
-        const { data, error } = await supabase.from('pegawai').select('id, nip, nama').eq('nip', nip).maybeSingle();
+        const { data, error } = await supabase.rpc('cari_pegawai', { p_nip: nip });
 
         if (error) {
             showToast('error', 'Gagal memeriksa NIP pegawai.');
             return null;
         }
 
-        return data;
+        const rows = (data ?? []) as Pegawai[];
+        return rows[0] ?? null;
     };
 
-    // Verifikasi kata kunci internal lewat RPC (perbandingan hash dilakukan di server,
-    // bukan di client, jadi hash-nya gak pernah keluar ke browser)
-    const verifyKodeUnik = async (kode: string): Promise<boolean> => {
-        const { data, error } = await supabase.rpc('verifikasi_kode_unik', {
-            p_kode: kode,
-        });
+    // Verifikasi kata kunci di server. Kalau benar, server memberi tiket sekali pakai (berlaku 15 menit).
+    // Hash tidak pernah keluar dari database. Terlalu banyak salah -> server menolak sementara.
+    const verifyKodeUnik = async (kode: string): Promise<{ tiket: string | null; pesan: string }> => {
+        const { data, error } = await supabase.rpc('verifikasi_kode_unik', { p_kode: kode });
 
         if (error) {
-            showToast('error', 'Gagal memverifikasi kata kunci.');
-            return false;
+            return { tiket: null, pesan: error.message || 'Gagal memverifikasi kata kunci.' };
         }
 
-        return data === true;
+        if (!data) {
+            return { tiket: null, pesan: 'Kata kunci tidak sesuai.' };
+        }
+
+        return { tiket: data as string, pesan: '' };
     };
 
-    // Generate nomor surat lewat RPC ambil_nomor_surat (atomik, aman race condition)
-
+    // Ambil nomor surat lewat RPC (atomik, aman race condition). Wajib membawa tiket verifikasi.
     const createNomor = async (payload: CreateNomorPayload): Promise<{ nomor: string; tanggalSurat: string } | null> => {
         isLoading.value = true;
         try {
@@ -107,6 +110,7 @@ export const useSipena = () => {
                     p_kode_surat_id: payload.klasifikasi.id,
                     p_pegawai_id: payload.pegawaiId,
                     p_hal: payload.hal,
+                    p_tiket: payload.tiket,
                 })
                 .single();
 
@@ -125,7 +129,7 @@ export const useSipena = () => {
 
     const fetchRiwayatSurat = async (
         pegawaiId: number,
-        kodeUnik: string,
+        tiket: string,
         page: number,
         pageSize = 10,
     ): Promise<{ data: RiwayatSurat[]; total: number } | null> => {
@@ -133,7 +137,7 @@ export const useSipena = () => {
         try {
             const { data, error } = await supabase.rpc('get_riwayat_surat', {
                 p_pegawai_id: pegawaiId,
-                p_kode_unik: kodeUnik,
+                p_tiket: tiket,
                 p_page: page,
                 p_page_size: pageSize,
             });
